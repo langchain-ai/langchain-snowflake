@@ -93,14 +93,13 @@ class SnowflakeStreaming:
         """Stream chat completions via REST API with native streaming support."""
         try:
             # Build REST API payload with streaming enabled
-            payload = self._build_rest_api_payload(messages)
+            payload = self._build_rest_api_payload(messages, **kwargs)
             payload["stream"] = True  # Enable native streaming
 
             # Add generation parameters directly
             payload.update(
                 {
                     "temperature": getattr(self, "temperature", 0.7),
-                    "max_tokens": getattr(self, "max_tokens", 4096),
                     "top_p": getattr(self, "top_p", 1.0),
                 }
             )
@@ -172,14 +171,13 @@ class SnowflakeStreaming:
     ) -> AsyncIterator[ChatGenerationChunk]:
         """Async stream chat completions via REST API using aiohttp for true async."""
         # Build REST API payload with streaming enabled
-        payload = self._build_rest_api_payload(messages)
+        payload = self._build_rest_api_payload(messages, **kwargs)
         payload["stream"] = True  # Enable native streaming
 
         # Add generation parameters directly
         payload.update(
             {
                 "temperature": getattr(self, "temperature", 0.7),
-                "max_tokens": getattr(self, "max_tokens", 4096),
                 "top_p": getattr(self, "top_p", 1.0),
             }
         )
