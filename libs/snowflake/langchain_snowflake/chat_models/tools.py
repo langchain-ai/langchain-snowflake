@@ -29,7 +29,8 @@ class SnowflakeTools:
 
         Args:
             tools: A list of tools to bind to the model
-            **kwargs: Additional arguments including tool_choice
+            **kwargs: Additional arguments including tool_choice and a max_tokens
+                or max_completion_tokens override for the bound model.
 
         Returns:
             A new ChatSnowflake instance with tools bound and REST API enabled
@@ -85,7 +86,7 @@ class SnowflakeTools:
                 "_original_tools": list(tools),  # Store original tools for execution
                 "_tool_choice": tool_choice,
                 "_use_rest_api": True,  # This is the key - switch to REST API when tools are bound
-                "max_tokens": self.max_tokens,
+                "max_tokens": self._resolve_max_tokens(kwargs),
             }
         )
 
@@ -294,12 +295,19 @@ The goal is to provide the most helpful, accurate, and relevant information to t
             content = str(message.content) if hasattr(message, "content") else str(message)
             return {"role": "user", "content": content}
 
-    def _build_rest_api_payload(self, messages: List[BaseMessage]) -> Dict[str, Any]:
+    def _resolve_max_tokens(self, options: Dict[str, Any]) -> int:
+        for key in ("max_completion_tokens", "max_tokens"):
+            if options.get(key) is not None:
+                return options[key]
+        return self.max_tokens
+
+    def _build_rest_api_payload(self, messages: List[BaseMessage], **kwargs: Any) -> Dict[str, Any]:
         """
         Build REST API payload.
 
         Args:
             messages: List of LangChain messages
+            **kwargs: Per-call token limit overrides.
 
         Returns:
             Dictionary representing the API payload
@@ -337,6 +345,7 @@ The goal is to provide the most helpful, accurate, and relevant information to t
         payload = {
             "model": self.model,
             "messages": api_messages,
+            "max_tokens": self._resolve_max_tokens(kwargs),
             "disable_parallel_tool_use": self.disable_parallel_tool_use,
         }
 

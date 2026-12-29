@@ -49,7 +49,8 @@ class ChatSnowflake(
         temperature: float
             Sampling temperature (0.0 to 1.0)
         max_tokens: Optional[int]
-            Max number of tokens to generate (default: 4096)
+            Max number of tokens to generate (default: 4096). Also accepts
+            ``max_completion_tokens`` as an alias.
 
     Key init args — client params:
         session: Optional[Session]
@@ -253,11 +254,12 @@ class ChatSnowflake(
         group_tool_messages: bool = True,
         **kwargs: Any,
     ):
+        max_completion_tokens = kwargs.pop("max_completion_tokens", None)
         super().__init__(**kwargs)
         self.model = model
         self.session = session
         self.temperature = temperature
-        self.max_tokens = max_tokens
+        self.max_tokens = max_tokens if max_completion_tokens is None else max_completion_tokens
         self.top_p = top_p
         self.warehouse = warehouse
         self.database = database
@@ -520,7 +522,7 @@ class ChatSnowflake(
         self._get_session()
 
         # Build the REST API payload
-        payload = self._build_rest_api_payload(messages)
+        payload = self._build_rest_api_payload(messages, **kwargs)
 
         # Use non-streaming for invoke() - cleaner JSON responses
         payload["stream"] = False
@@ -541,7 +543,7 @@ class ChatSnowflake(
         """Async generate response using REST API with native aiohttp."""
 
         # Build the REST API payload
-        payload = self._build_rest_api_payload(messages)
+        payload = self._build_rest_api_payload(messages, **kwargs)
 
         # Use non-streaming for ainvoke() - cleaner JSON responses
         payload["stream"] = False

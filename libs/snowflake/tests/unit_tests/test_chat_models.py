@@ -7,6 +7,7 @@ import pytest
 from langchain_core.messages import HumanMessage
 from pydantic import BaseModel
 
+from langchain_snowflake._connection.rest_client import RestApiClient, RestApiRequestBuilder
 from langchain_snowflake.chat_models import ChatSnowflake
 
 
@@ -43,6 +44,52 @@ class TestChatSnowflakeMain:
         assert llm.model == "claude-3-5-sonnet"
         assert llm.account == "test-account"
         assert llm.user == "test-user"
+
+    @pytest.mark.parametrize(
+        ("model_options", "tool_options", "call_options", "expected"),
+        [
+            ({"max_tokens": 8192}, {}, {}, 8192),
+            ({"max_completion_tokens": 5000}, {}, {}, 5000),
+            ({"max_tokens": 8192, "max_completion_tokens": None}, {}, {}, 8192),
+            ({"max_tokens": 8192}, {"max_completion_tokens": 6000}, {}, 6000),
+            ({"max_tokens": 8192}, {"max_tokens": 6000}, {}, 6000),
+            ({"max_tokens": 8192}, {"max_tokens": 6000}, {"max_tokens": None}, 6000),
+            ({"max_tokens": 8192}, {"max_tokens": 6000}, {"max_tokens": 200}, 200),
+        ],
+    )
+    def test_tool_call_token_limit(self, model_options, tool_options, call_options, expected):
+        """Cortex inference:complete expects max_tokens even when tools are bound."""
+        tool = {"name": "lookup", "description": "Look up a record", "parameters": {"type": "object"}}
+        llm = ChatSnowflake(session=MockSession(), **model_options).bind_tools([tool], **tool_options)
+        response = {"choices": [{"message": {"content": "ok"}}]}
+        with patch.object(ChatSnowflake, "_make_rest_api_request", return_value=response) as request:
+            llm.invoke("Look up a record", **call_options)
+
+        payload = request.call_args.args[0]
+        assert payload["max_tokens"] == expected
+        assert "max_completion_tokens" not in payload
+
+    async def test_async_token_limit_override(self):
+        llm = ChatSnowflake(session=MockSession(), max_tokens=8192).bind_tools([])
+        response = {"choices": [{"message": {"content": "ok"}}]}
+        with patch.object(ChatSnowflake, "_make_rest_api_request_async", return_value=response) as request:
+            await llm.ainvoke("Say hello", max_completion_tokens=250)
+
+        assert request.call_args.args[0]["max_tokens"] == 250
+
+    async def test_streaming_token_limit_override(self):
+        llm = ChatSnowflake(session=MockSession(), max_tokens=8192)
+        messages = [HumanMessage(content="Say hello")]
+        with (
+            patch.object(RestApiRequestBuilder, "cortex_complete_request") as request,
+            patch.object(RestApiClient, "make_sync_streaming_request", return_value=iter([])),
+            patch.object(RestApiClient, "make_async_streaming_request"),
+        ):
+            list(llm._stream_via_rest_api(messages, max_tokens=100))
+            assert request.call_args.kwargs["payload"]["max_tokens"] == 100
+            async for _ in llm._astream_via_rest_api(messages, max_completion_tokens=200):
+                pass
+            assert request.call_args.kwargs["payload"]["max_tokens"] == 200
 
 
 class TestSnowflakeAuth:
